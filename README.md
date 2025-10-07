@@ -37,6 +37,35 @@ O desenvolvimento e a implementação do Sistema DEDICADO seguem um rigoroso pla
 
 ---
 
+### 📝 Etapa 1: Coleta e Processamento de Amostras de Referência
+
+A fase inicial visa construir um *dataset* robusto de referências (com e sem distúrbios) para o treinamento dos algoritmos, utilizando e comparando dados de múltiplas fontes oficiais.
+
+#### 1.1. Fluxo de Trabalho e Processamento de Dados (R Workflow)
+
+O processo de coleta e validação é complexo, envolvendo a harmonização de diferentes resoluções e formatos de dados de sensoriamento remoto:
+
+| Ação | Ferramentas/Pacotes R | Descrição Detalhada |
+| :--- | :--- | :--- |
+| **Aquisição Inicial** | `terra`, APIs (e.g., STAC) | Dividir a área de estudo (Amazônia e Cerrado) em grandes *tiles* (mosaicos) de imagens. Baixar os dados brutos e realizar a intersecção com a fronteira da Amazônia Legal Brasileira (ALB). |
+| **Coleta de Referência** | `terra`, `sf` | Para cada *tile* principal, baixar as informações de detecção dos sistemas **GLAD** e **RADD** na área interna do *tile*. |
+| **Harmonização de Dados** | `terra` | Transformar e reamostrar os *tiles* **GLAD/RADD** para formatos e resoluções compatíveis com os sistemas **PRODES/DETER**. |
+| **Divisão Inteligente** | Scripts R customizados | Para evitar problemas de memória com *tiles* muito grandes, o processamento será particionado: **1. Tiles** $\rightarrow$ **2. Subtiles (tile/4)** $\rightarrow$ **3. Subsubtiles (subtile/4)**. Ao final, teremos 16 imagens (*subsubtiles*) por *tile* por sistema. |
+| **Carregamento PRODES/DETER** | Bibliotecas R específicas | Carregar os dados consolidados dos sistemas **PRODES** e **DETER** disponíveis, geralmente em formatos vetoriais (`sf`). |
+
+#### 1.2. Algoritmo de Validação e Amostragem
+
+A comparação dos sistemas é realizada no nível do *subsubtile* para garantir a precisão espacial da referência:
+
+1.  **Comparação por Seção:** Cada *subsubtile* é dividido em 100 partes (células de validação).
+2.  **Identificação de Distúrbio:** Observar e mapear os locais apontados como distúrbios pela união **(GLAD + RADD)** e pela união **(PRODES + DETER)**.
+3.  **Regras de Classificação:**
+    * **Distúrbio Confirmado (Alta Confiança):** Locais onde os 4 sistemas encontram distúrbio **OU** onde **PRODES + DETER** encontram distúrbio e **GLAD + RADD** não encontram.
+    * **Verificação de Falso Positivo:** Locais onde **GLAD + RADD** encontram distúrbio, mas **PRODES + DETER** não encontram. Estes casos são submetidos a verificação manual ou semi-automática para confirmar se é um falso positivo ou um distúrbio real não mapeado pelos sistemas mais antigos.
+4.  **Seleção de Amostras:** Após a verificação em todas as 100 partes do *subsubtile*, são separadas **3 amostras** onde o distúrbio foi confirmado e **3 amostras** onde o não-distúrbio (floresta intacta/estável) foi confirmado, aplicando-se este critério a todos os *subsubtiles*.
+
+---
+
 ## 💻 Stack Tecnológico (Linguagem R)
 
 O projeto será majoritariamente desenvolvido na linguagem **R**, utilizando pacotes essenciais para manipulação e análise de dados espaciais:
