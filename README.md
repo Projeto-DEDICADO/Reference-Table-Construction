@@ -2,6 +2,8 @@
 
 **Detecção de Distúrbios Florestais Com Algoritmos Desenvolvidos para Séries Temporais de Imagens de Observação da Terra**
 
+![DEDICADO Workflow](Images/fluxogram_dedicado.png)
+
 ## 💡 Visão Geral e Objetivo
 
 O **Sistema DEDICADO** é uma iniciativa de pesquisa e desenvolvimento focada em aprimorar o **Monitoramento Ambiental** por meio da aplicação de técnicas avançadas de **Sensoriamento Remoto** e **Inteligência Artificial**.
