@@ -1,0 +1,158 @@
+---
+title: "Processamento Geoespacial da Amazônia Legal"
+author: "Projeto DEDICADO"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    df_print: paged
+  html_notebook:
+    toc: true
+    number_sections: true
+---
+
+# 🧩 Configuração do Ambiente
+
+Neste bloco, carregamos as bibliotecas necessárias para o processamento espacial e visualização dos dados.
+
+```{r}
+library(sf)
+library(terra)
+library(tidyterra)
+library(tidyverse)
+library(mapview)
+
+mapviewOptions(fgb = FALSE, georaster = FALSE)
+
+# Caso surjam erros em interseções geográficas:
+# sf_use_s2(FALSE)
+# sf_use_s2(TRUE) # reativa o S2 se necessário
+```
+
+# 📁 Definição de Diretórios
+
+Definimos o caminho base (base_path) e o subdiretório onde estão os dados geoespaciais.
+
+```{r setup, message=FALSE, warning=FALSE}
+base_path <- "~/dedicado_Amostras"
+data <- "02_Data"
+```
+
+# 🌎 Limites da Amazônia Legal Brasileira (ALB)
+
+Carregamos os limites oficiais da Amazônia Legal e visualizamos o polígono.
+
+```{r}
+ALB_limites <- read_sf(file.path(base_path, data, "ALB_limits/brazilian_legal_amazon.shp"))
+```
+
+## Visualização do Limite
+
+```{r}
+mapview(ALB_limites, alpha.regions = 0, color = "black", lwd = 5)
+```
+
+# 🧱 Grades do Brazil Data Cube (BDC)
+
+Carregamos as grades L, M e S do Brazil Data Cube, que representam diferentes resoluções espaciais.
+
+```{r}
+BDC_tiles_L <- read_sf(file.path(base_path, data, "BDC_LG/BDC_LG_V2.shp"))
+BDC_tiles_M <- read_sf(file.path(base_path, data, "BDC_MD/BDC_MD_V2.shp"))
+BDC_tiles_S <- read_sf(file.path(base_path, data, "BDC_SM/BDC_SM_V2.shp"))
+```
+
+# 🔄 Reprojeção e Simplificação
+
+Reprojetamos o limite da ALB para o mesmo sistema de referência das grades do BDC e simplificamos a geometria.
+
+```{r}
+ALB_limites_BDC <- st_transform(ALB_limites, crs = st_crs(BDC_tiles_S))
+ALB_limites_BDC <- st_simplify(ALB_limites_BDC, dTolerance = 4e4)
+```
+
+# ✂️ Recorte das Grades pela ALB
+
+Aqui fazemos a interseção espacial das grades com os limites da Amazônia Legal.
+
+```{r}
+BDC_tiles_S_ALB <- st_intersection(BDC_tiles_S, ALB_limites_BDC)
+BDC_tiles_M_ALB <- st_intersection(BDC_tiles_M, ALB_limites_BDC)
+BDC_tiles_L_ALB <- st_intersection(BDC_tiles_L, ALB_limites_BDC)
+```
+
+## Visualização das Grades Recortadas
+
+Cada cor representa uma resolução:
+🟧 S, 🔵 M, 🔴 L, ⚫ Limite ALB
+
+```{r}
+mapview(BDC_tiles_S_ALB, alpha.regions = 0, color = "orange") +
+  mapview(BDC_tiles_M_ALB, alpha.regions = 0, color = "blue") +
+  mapview(BDC_tiles_L_ALB, alpha.regions = 0, color = "red") +
+  mapview(ALB_limites_BDC, alpha.regions = 0, lwd = 5, color="black")
+```
+
+🌲 Áreas Não Florestais
+
+Carregamos e reprojetamos o shapefile com as áreas de desmatamento acumulado.
+
+```{r}
+no_forest <- read_sf(file.path(base_path, data, "no_forest/accumulated_deforestation_2000_nf_biome.shp"))
+no_forest <- st_transform(no_forest, st_crs(BDC_tiles_S))
+```
+
+## Visualização das Áreas Não Florestais
+
+```{r}
+mapview(no_forest, alpha.regions = 0.3, color = "brown") +
+  mapview(ALB_limites_BDC, alpha.regions = 0, color = "black", lwd = 2)
+```
+
+# 💧 Hidrografia
+
+Carregamos a camada de hidrografia e realizamos uma união para evitar geometrias sobrepostas.
+
+```{r}
+hydrography <- read_sf(file.path(base_path, data, "hidrography/hydrography_biome.shp"))
+hydrography <- st_union(st_combine(hydrography))
+hydrography <- st_transform(hydrography, st_crs(BDC_tiles_S_ALB))
+```
+
+## Visualização da Hidrografia
+
+```{r}
+mapview(hydrography, color = "blue", alpha.regions = 0.2) +
+  mapview(ALB_limites_BDC, alpha.regions = 0, color = "black")
+```
+
+# 🧮 Cálculo de Área das Tiles L
+
+Calculamos a área de cada tile L dentro da Amazônia Legal e preparamos para exportação.
+
+```{r}
+BDC_tiles_L_ALB <- BDC_tiles_L_ALB %>%
+  mutate(area_calc = st_area(.))
+```
+
+## Visualização da Área dos Tiles
+
+```{r}
+mapview(BDC_tiles_L_ALB, zcol = "area_calc", alpha.regions = 0, alpha = 1, color = "red", cex = 3, label = FALSE) + 
+  mapview(ALB_limites_BDC, alpha.regions = 0, alpha = 1, color = "yellow", cex =7, label = FALSE)
+```
+
+# 🏁 Conclusão
+
+O notebook acima realiza o processamento completo dos dados da Amazônia Legal Brasileira,
+incluindo leitura, reprojeção, interseção, visualização e exportação de camadas vetoriais.
+
+## ✅ Próximos passos possíveis:
+
+- Adicionar análise temporal de desmatamento (usando dados do PRODES, RADD ou GLAD)
+
+- Gerar mapas compostos com tmap ou ggplot2
+
+- Integrar estatísticas espaciais com dados socioeconômicos
+
+
