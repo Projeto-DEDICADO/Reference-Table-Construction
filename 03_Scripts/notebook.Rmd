@@ -2,18 +2,15 @@
 title: "Processamento Geoespacial da Amazônia Legal"
 author: "Projeto DEDICADO"
 date: "`r Sys.Date()`"
-output:
-  html_document:
-    toc: true
-    df_print: paged
-  html_notebook:
-    toc: true
-    number_sections: true
+output: 
+  html_notebook: 
+    toc: false
+    number_sections: false 
 ---
 
-# 🧩 Configuração do Ambiente
+# Configuração do Ambiente e Definição de Diretórios
 
-Neste bloco, carregamos as bibliotecas necessárias para o processamento espacial e visualização dos dados.
+Carregamento das bibliotecas utilizadas no processamento espacial e definição dos diretórios base.
 
 ```{r}
 library(sf)
@@ -27,34 +24,23 @@ mapviewOptions(fgb = FALSE, georaster = FALSE)
 # Caso surjam erros em interseções geográficas:
 # sf_use_s2(FALSE)
 # sf_use_s2(TRUE) # reativa o S2 se necessário
-```
 
-# 📁 Definição de Diretórios
-
-Definimos o caminho base (base_path) e o subdiretório onde estão os dados geoespaciais.
-
-```{r setup, message=FALSE, warning=FALSE}
 base_path <- "~/dedicado_Amostras"
 data <- "02_Data"
 ```
 
-# 🌎 Limites da Amazônia Legal Brasileira (ALB)
+# Limites da Amazônia Legal Brasileira (ALB)
 
-Carregamos os limites oficiais da Amazônia Legal e visualizamos o polígono.
+Leitura do shapefile da Amazônia Legal e visualização do polígono.
 
-```{r}
+```{r echo=TRUE, warning=FALSE, paged.print=TRUE}
 ALB_limites <- read_sf(file.path(base_path, data, "ALB_limits/brazilian_legal_amazon.shp"))
-```
-
-## Visualização do Limite
-
-```{r}
 mapview(ALB_limites, alpha.regions = 0, color = "black", lwd = 5)
 ```
 
-# 🧱 Grades do Brazil Data Cube (BDC)
+# Grades do Brazil Data Cube (BDC)
 
-Carregamos as grades L, M e S do Brazil Data Cube, que representam diferentes resoluções espaciais.
+Importação das grades L, M e S do Brazil Data Cube, que possuem diferentes resoluções espaciais.
 
 ```{r}
 BDC_tiles_L <- read_sf(file.path(base_path, data, "BDC_LG/BDC_LG_V2.shp"))
@@ -62,97 +48,159 @@ BDC_tiles_M <- read_sf(file.path(base_path, data, "BDC_MD/BDC_MD_V2.shp"))
 BDC_tiles_S <- read_sf(file.path(base_path, data, "BDC_SM/BDC_SM_V2.shp"))
 ```
 
-# 🔄 Reprojeção e Simplificação
-
-Reprojetamos o limite da ALB para o mesmo sistema de referência das grades do BDC e simplificamos a geometria.
+Reprojeção dos limites da Amazônia Legal para o sistema de referência das grades e simplificação das geometrias.
 
 ```{r}
-ALB_limites_BDC <- st_transform(ALB_limites, crs = st_crs(BDC_tiles_S))
+ALB_limites_BDC <- st_transform(ALB_limites, crs = st_crs(BDC_tiles_S)$proj4string)
 ALB_limites_BDC <- st_simplify(ALB_limites_BDC, dTolerance = 4e4)
 ```
 
-# ✂️ Recorte das Grades pela ALB
+Interseção espacial das grades do BDC com os limites da Amazônia Legal.
 
-Aqui fazemos a interseção espacial das grades com os limites da Amazônia Legal.
-
-```{r}
+```{r, warning=FALSE, message=FALSE}
+sf_use_s2(FALSE)
 BDC_tiles_S_ALB <- st_intersection(BDC_tiles_S, ALB_limites_BDC)
 BDC_tiles_M_ALB <- st_intersection(BDC_tiles_M, ALB_limites_BDC)
 BDC_tiles_L_ALB <- st_intersection(BDC_tiles_L, ALB_limites_BDC)
+sf_use_s2(TRUE)
 ```
 
 ## Visualização das Grades Recortadas
 
-Cada cor representa uma resolução:
-🟧 S, 🔵 M, 🔴 L, ⚫ Limite ALB
+Representação visual das grades recortadas segundo as resoluções: S (laranja), M (azul), L (vermelha) e limite da ALB (preto).
 
-```{r}
+```{r, warning=FALSE}
 mapview(BDC_tiles_S_ALB, alpha.regions = 0, color = "orange") +
   mapview(BDC_tiles_M_ALB, alpha.regions = 0, color = "blue") +
   mapview(BDC_tiles_L_ALB, alpha.regions = 0, color = "red") +
   mapview(ALB_limites_BDC, alpha.regions = 0, lwd = 5, color="black")
 ```
 
-🌲 Áreas Não Florestais
+# Áreas Não Florestais
 
-Carregamos e reprojetamos o shapefile com as áreas de desmatamento acumulado.
+Leitura e reprojeção do shapefile com as áreas de desmatamento acumulado dentro da Amazônia Legal.
 
-```{r}
+```{r, message=FALSE}
+sf_use_s2(FALSE)
 no_forest <- read_sf(file.path(base_path, data, "no_forest/accumulated_deforestation_2000_nf_biome.shp"))
-no_forest <- st_transform(no_forest, st_crs(BDC_tiles_S))
-```
+no_forest <- st_make_valid(no_forest)
+no_forest <- st_union(st_combine(no_forest))
+no_forest <- st_transform(no_forest, st_crs(BDC_tiles_S)$proj4string)
+sf_use_s2(TRUE)
 
-## Visualização das Áreas Não Florestais
-
-```{r}
 mapview(no_forest, alpha.regions = 0.3, color = "brown") +
   mapview(ALB_limites_BDC, alpha.regions = 0, color = "black", lwd = 2)
 ```
 
-# 💧 Hidrografia
+# Hidrografia
 
-Carregamos a camada de hidrografia e realizamos uma união para evitar geometrias sobrepostas.
+Importação da camada de hidrografia, correção de geometrias e reprojeção para o mesmo sistema de referência.
 
-```{r}
+```{r, warning=FALSE, message=FALSE}
+sf_use_s2(FALSE)
 hydrography <- read_sf(file.path(base_path, data, "hidrography/hydrography_biome.shp"))
+hydrography <- st_make_valid(hydrography)
 hydrography <- st_union(st_combine(hydrography))
-hydrography <- st_transform(hydrography, st_crs(BDC_tiles_S_ALB))
-```
+hydrography_map <- st_collection_extract(hydrography, "POLYGON")
+hydrography <- st_transform(hydrography, st_crs(BDC_tiles_S_ALB)$proj4string)
+sf_use_s2(TRUE)
 
-## Visualização da Hidrografia
-
-```{r}
-mapview(hydrography, color = "blue", alpha.regions = 0.2) +
+mapview(hydrography_map, color = "blue", alpha.regions = 0.2) +
   mapview(ALB_limites_BDC, alpha.regions = 0, color = "black")
 ```
 
-# 🧮 Cálculo de Área das Tiles L
+# Cálculo de Área dos Tiles L
 
-Calculamos a área de cada tile L dentro da Amazônia Legal e preparamos para exportação.
+Cálculo da área dos tiles de resolução L contidos dentro da Amazônia Legal.
 
-```{r}
+```{r, warning=FALSE}
 BDC_tiles_L_ALB <- BDC_tiles_L_ALB %>%
   mutate(area_calc = st_area(.))
-```
 
-## Visualização da Área dos Tiles
-
-```{r}
 mapview(BDC_tiles_L_ALB, zcol = "area_calc", alpha.regions = 0, alpha = 1, color = "red", cex = 3, label = FALSE) + 
   mapview(ALB_limites_BDC, alpha.regions = 0, alpha = 1, color = "yellow", cex =7, label = FALSE)
 ```
 
-# 🏁 Conclusão
+Exportação dos tiles L recortados individualmente.
 
-O notebook acima realiza o processamento completo dos dados da Amazônia Legal Brasileira,
-incluindo leitura, reprojeção, interseção, visualização e exportação de camadas vetoriais.
+```{r, warning=FALSE}
+BDC_tiles_L |>
+  filter(tile %in% BDC_tiles_L_ALB$tile) |>
+  mapview(alpha.regions = 0, alpha = 1, color = "red", cex = 7, legend = FALSE) +
+  mapview(ALB_limites_BDC, alpha.regions = 0, color = "black", lwd = 3)
 
-## ✅ Próximos passos possíveis:
+for (i in 1:47) {
+  
+  nome <-  BDC_tiles_L |>
+    filter(tile %in% BDC_tiles_L_ALB$tile) |>
+    slice(i)
+  write_sf(nome, file.path(base_path, data, paste0("Tiles_L_splited/tiles_L_", BDC_tiles_L_ALB$tile[i],".shp")))
+}
+```
 
-- Adicionar análise temporal de desmatamento (usando dados do PRODES, RADD ou GLAD)
+# Remoção de Áreas Não Florestais e Hidrografia
 
-- Gerar mapas compostos com tmap ou ggplot2
+Remoção das áreas não florestais e da hidrografia das grades S recortadas da Amazônia Legal.
 
-- Integrar estatísticas espaciais com dados socioeconômicos
+```{r, warning=FALSE, message=FALSE}
+sf_use_s2(FALSE)
+hydrography_and_no_forest <- st_union(no_forest, hydrography)
+BDC_tiles_S_ALB_Forest <- st_difference(BDC_tiles_S_ALB, hydrography_and_no_forest)
+sf_use_s2(TRUE)
 
+BDC_SM_ALB_Forest <- st_make_valid(BDC_tiles_S_ALB_Forest)
+```
 
+Cálculo da área remanescente e exportação do shapefile resultante.
+
+```{r}
+BDC_SM_ALB_Forest %>%
+  mutate("area_forest" = st_area(.)) -> BDC_SM_ALB_Forest
+
+write_sf(BDC_SM_ALB_Forest, "BDC_SM_ALB_Forest.shp")
+BDC_S_ALB_Forest <- read_sf("BDC_SM_ALB_Forest.shp")
+
+mapview(BDC_S_ALB_Forest, alpha.regions = 0, alpha = 1, color = "red")
+```
+
+Filtragem dos tiles com áreas florestais acima de um limite mínimo.
+
+```{r, warning=FALSE}
+BDC_SM_ALB_Forest %>%
+  filter(area_forest >= units::set_units(9500000000, "m^2")) %>% #11151360000
+  mapview(zcol = "area_forest", alpha.regions = 0, alpha = 1, color = "white", cex = 3, label = FALSE) + 
+  mapview(no_forest, col = "red", col.regions = "brown", alpha.regions = 0.3, alpha = 1, cex = 1)
+```
+
+# Subdivisão de Tiles Selecionados
+
+Seleção e subdivisão dos tiles S específicos em subgrids de 10x10.
+
+```{r, warning=FALSE}
+BDC_tiles_S %>% filter(tile == "018011") -> tile_S_018011
+BDC_tiles_S %>% filter(tile == "017012") -> tile_S_017012
+
+subtiles_018011 <- st_make_grid(tile_S_018011, n = c(10, 10))
+subtiles_018011 <- st_as_sf(subtiles_018011)
+subtiles_018011$id <- c(1:(10*10))
+
+subtiles_017012 <- st_make_grid(tile_S_017012, n = c(10, 10))
+subtiles_017012 <- st_as_sf(subtiles_017012)
+subtiles_017012$id <- c(1:(10*10))
+
+mapview(subtiles_018011, alpha.regions = 0, alpha = 1, color = "purple") +
+  mapview(subtiles_017012, alpha.regions = 0, alpha = 1, color = "red") +
+  mapview(BDC_tiles_S_ALB, alpha.regions = 0, alpha = 1, color = "blue")
+```
+
+# Recorte de Hidrografia e Áreas Não Florestais nos Subtiles
+
+Recorte das camadas de hidrografia e não floresta para os limites de cada subtile.
+
+```{r}
+hydrography_018011 <- st_crop(hydrography, st_bbox(subtiles_018011))
+hydrography_017012 <- st_crop(hydrography, st_bbox(subtiles_017012))
+
+no_forest_018011 <- st_crop(no_forest, st_bbox(subtiles_018011))
+no_forest_017012 <- st_crop(no_forest, st_bbox(subtiles_017012))
+```

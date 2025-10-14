@@ -27,12 +27,13 @@ mapview(ALB_limites, alpha.regions = 0, color = "black", lwd = 5)
 # +-----+
 
 # read the tile´s grid (tiling) from the Brazil Data Cube platform (BDC) 
-BDC_tiles_L <- read_sf(file.path(base_path, data, "BDC_LG_V2.shp")) # Large
-BDC_tiles_M <- read_sf("~/dados/Mascaras/BDC_MD_V2.shp") # Medium
-BDC_tiles_S <- read_sf("~/dados/Mascaras/BDC_SM_V2.shp") # Small
+BDC_tiles_L <- read_sf(file.path(base_path, data, "BDC_LG/BDC_LG_V2.shp")) # Large
+BDC_tiles_M <- read_sf(file.path(base_path, data, "BDC_MD/BDC_MD_V2.shp")) # Medium
+BDC_tiles_S <- read_sf(file.path(base_path, data, "BDC_SM/BDC_SM_V2.shp")) # Small
 
+crs <- st_crs(BDC_tiles_S)$proj4string
 # reproject the ALB_limites sf object to BDC system
-ALB_limites_BDC <- st_transform(ALB_limites, crs = st_crs(BDC_tiles_S))
+ALB_limites_BDC <- st_transform(ALB_limites, crs = crs)
 ALB_limites_BDC <- st_simplify(ALB_limites_BDC, dTolerance = 4e4)
 # crop the tiles to ALB limites
 BDC_tiles_S_ALB <- st_intersection(BDC_tiles_S, ALB_limites_BDC)
@@ -48,16 +49,19 @@ mapview(BDC_tiles_S_ALB, alpha.regions = 0, color = "orange") +
 # Non Forest ####
 # +-----+ 
 
-no_forest <- read_sf("~/dados/Mascaras/no_forest/no_forest.shp")
-no_forest <- st_transform(no_forest, st_crs(BDC_tiles_S))
+no_forest <- read_sf(file.path(base_path, data, "no_forest/accumulated_deforestation_2000_nf_biome.shp"))
+no_forest <- st_make_valid(no_forest)
+no_forest <- st_union(no_forest)
+no_forest <- st_transform(no_forest, crs)
 
 # +-----+
 # Hydrology ####
 # +-----+ 
 
-hydrography <- read_sf("~/dados/Mascaras/hydrography/hydrography.shp")
-hydrography <- st_union(st_combine(hydrography))
-hydrography <- st_transform(hydrography, st_crs(BDC_tiles_S_ALB))
+hydrography <- read_sf(file.path(base_path, data, "hidrography/hydrography_biome.shp"))
+hydrography <- st_make_valid(hydrography)
+hydrography <- st_union(hydrography)
+hydrography <- st_transform(hydrography, crs)
 
 # +-----+
 # tiles L for download alerts and sampling ####
@@ -82,21 +86,21 @@ for (i in 1:47) {
   nome <-  BDC_tiles_L |>
     filter(tile %in% BDC_tiles_L_ALB$tile) |>
     slice(i)
-  write_sf(nome, paste0("~/dados/Mascaras/Tiles_L_splited/tiles_L_", BDC_tiles_L_ALB$tile[i],".shp"))
+  write_sf(nome, file.path(base_path, data, paste0("Tiles_L_splited/tiles_L_", BDC_tiles_L_ALB$tile[i],".shp")))
 }
 
 # +-----+
 # tiles S masked for sampling ####
 # +-----+
 
-#BDC_tiles_S_ALB_Forest <- st_difference(BDC_tiles_S_ALB, no_forest)
-#BDC_tiles_S_ALB_Forest <- st_difference(BDC_tiles_S_ALB_Forest, hydrography)
-#BDC_SM_ALB_Forest <- st_make_valid(BDC_tiles_S_ALB_Forest)
+BDC_tiles_S_ALB_Forest <- st_difference(BDC_tiles_S_ALB, no_forest)
+BDC_tiles_S_ALB_Forest <- st_difference(BDC_tiles_S_ALB_Forest, hydrography)
+BDC_SM_ALB_Forest <- st_make_valid(BDC_tiles_S_ALB_Forest)
 
-#BDC_SM_ALB_Forest %>%
-#  mutate("area_forest" = st_area(.)) -> BDC_SM_ALB_Forest
+BDC_SM_ALB_Forest %>%
+  mutate("area_forest" = st_area(.)) -> BDC_SM_ALB_Forest
 
-#write_sf(BDC_SM_ALB_Forest, "BDC_SM_ALB_Forest.shp")
+write_sf(BDC_SM_ALB_Forest, "BDC_SM_ALB_Forest.shp")
 BDC_S_ALB_Forest <- read_sf("BDC_SM_ALB_Forest.shp")
 
 mapview(BDC_S_ALB_Forest, alpha.regions = 0, alpha = 1, color = "red")
