@@ -1,0 +1,34 @@
+Structure of the .zip directories
+
+GLAD.zip
+|
+|__ tiles_L_000002.zip
+|    |__ Elemento_-_1_HansenLossAllYears_2024.lossyear.tif
+|
+|__ tiles_L_000003.zip
+|    |__ Elemento_-_1_HansenLossAllYears_2024.lossyear.tif
+|
+|__ ...
+
+RADD.zip
+|
+|__ tiles_L_000002.zip
+|    |__ Elemento_-_1_RADDAlert.Alert.tif
+|    |__ Elemento_-_1_RADDAlert.Date.tif
+|
+|__ tiles_L_000003.zip
+|    |__ Elemento_-_1_RADDAlert.Alert.tif
+|    |__ Elemento_-_1_RADDAlert.Date.tif
+|
+|__ ...
+
+Forest_Loss.zip
+|
+|__ tiles_L_000002.zip
+|    |__ Elemento_-_1_development_v1_2_2001_2024_2025.classification.tif
+|
+|__ tiles_L_000003.zip
+|    |__ Elemento_-_1_development_v1_2_2001_2024_2025.classification.tif
+|
+|__ ...
+    
