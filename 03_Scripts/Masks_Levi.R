@@ -49,19 +49,23 @@ mapview(BDC_tiles_S_ALB, alpha.regions = 0, color = "orange") +
 # Non Forest ####
 # +-----+ 
 
+sf_use_s2(FALSE)
 no_forest <- read_sf(file.path(base_path, data, "no_forest/accumulated_deforestation_2000_nf_biome.shp"))
 no_forest <- st_make_valid(no_forest)
-no_forest <- st_union(no_forest)
+no_forest <- st_union(st_combine(no_forest))
 no_forest <- st_transform(no_forest, crs)
+sf_use_s2(TRUE)
 
 # +-----+
 # Hydrology ####
 # +-----+ 
 
+sf_use_s2(FALSE)
 hydrography <- read_sf(file.path(base_path, data, "hidrography/hydrography_biome.shp"))
 hydrography <- st_make_valid(hydrography)
-hydrography <- st_union(hydrography)
+hydrography <- st_union(st_combine(hydrography))
 hydrography <- st_transform(hydrography, crs)
+sf_use_s2(TRUE)
 
 # +-----+
 # tiles L for download alerts and sampling ####
@@ -80,30 +84,9 @@ BDC_tiles_L |>
   mapview(alpha.regions = 0, alpha = 1, color = "red", cex =7) + 
   mapview(ALB_limites_BDC, alpha.regions = 0, alpha = 1, color = "yellow", cex =7, label = FALSE)
 
+BDC_S_ALB_Forest <- read_sf("dedicado_Amostras/03_Scripts/BDC_SM_ALB_Forest.shp")
 
-for (i in 1:47) {
-  
-  nome <-  BDC_tiles_L |>
-    filter(tile %in% BDC_tiles_L_ALB$tile) |>
-    slice(i)
-  write_sf(nome, file.path(base_path, data, paste0("Tiles_L_splited/tiles_L_", BDC_tiles_L_ALB$tile[i],".shp")))
-}
-
-# +-----+
-# tiles S masked for sampling ####
-# +-----+
-
-BDC_tiles_S_ALB_Forest <- st_difference(BDC_tiles_S_ALB, no_forest)
-BDC_tiles_S_ALB_Forest <- st_difference(BDC_tiles_S_ALB_Forest, hydrography)
-BDC_SM_ALB_Forest <- st_make_valid(BDC_tiles_S_ALB_Forest)
-
-BDC_SM_ALB_Forest %>%
-  mutate("area_forest" = st_area(.)) -> BDC_SM_ALB_Forest
-
-write_sf(BDC_SM_ALB_Forest, "BDC_SM_ALB_Forest.shp")
-BDC_S_ALB_Forest <- read_sf("BDC_SM_ALB_Forest.shp")
-
-mapview(BDC_S_ALB_Forest, alpha.regions = 0, alpha = 1, color = "red")
+# mapview(BDC_S_ALB_Forest, alpha.regions = 0, alpha = 1, color = "red")
 
 BDC_SM_ALB_Forest %>%
   filter(area_forest >= units::set_units(9500000000, "m^2")) %>% #11151360000
@@ -123,14 +106,19 @@ subtiles_017012 <- st_make_grid(tile_S_017012, n = c(10, 10))
 subtiles_017012 <- st_as_sf(subtiles_017012)
 subtiles_017012$id <- c(1:(10*10))
 
-mapview(subtiles_018011, alpha.regions = 0, alpha = 1, color = "purple") +
-  mapview(subtiles_017012, alpha.regions = 0, alpha = 1, color = "red") +
-  mapview(BDC_tiles_S_ALB, alpha.regions = 0, alpha = 1, color = "blue")
+# mapview(subtiles_018011, alpha.regions = 0, alpha = 1, color = "purple") +
+#   mapview(subtiles_017012, alpha.regions = 0, alpha = 1, color = "red") +
+#   mapview(BDC_tiles_S_ALB, alpha.regions = 0, alpha = 1, color = "blue")
 
 # extract other layers
-hydrography_018011 <- st_crop(hydrography, st_bbox(subtiles_018011))
-hydrography_017012 <- st_crop(hydrography, st_bbox(subtiles_017012))
+sf_use_s2(FALSE)
+bbox_018011 <- st_bbox(subtiles_018011)
+bbox_017012 <- st_bbox(subtiles_017012)
 
-no_forest_018011 <- st_crop(no_forest, st_bbox(subtiles_018011))
-no_forest_017012 <- st_crop(no_forest, st_bbox(subtiles_017012))
+hydrography_018011 <- st_crop(hydrography, bbox_018011)
+hydrography_017012 <- st_crop(hydrography, bbox_017012)
+
+no_forest_018011 <- st_crop(no_forest, bbox_018011)
+no_forest_017012 <- st_crop(no_forest, bbox_017012)
+sf_use_s2(TRUE)
 

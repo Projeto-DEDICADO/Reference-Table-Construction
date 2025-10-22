@@ -13,204 +13,105 @@ library(tidyverse)
 
 # mapviewOptions(fgb = FALSE)
 
-
-# +-----+
-# RADD Alerts ####
-# +-----+  
-
-# +-----+
-# tile S 017012 ####
-# +-----+  
-
-# Define o diretório base do projeto
+# Define directories
 base_path <- "~/dedicado_Amostras"
-scripts <- "03_Scripts"
-pre_processing <- "01_Pre_processing/final_data"
+dirs <- list(
+  scripts = file.path(base_path, "03_Scripts"),
+  data = file.path(base_path, "02_Data"),
+  preproc = file.path(base_path, "01_Pre_processing/final_data")
+)
 
-# Carrega a função definida em outro arquivo
-source(file.path(base_path, scripts, "carregar_RADD.R"))
-
-# Agora você pode usar normalmente:
-RADD_Alert_017 <- carregar_RADD(file.path(base_path, pre_processing, "RADD.zip"), tipo = "Alert")
-
-
-file.path(base_path, scripts, "carregar_RADD.R")RADD_Alert_017NA <- RADD_Alert_017
-RADD_Alert_017NA[RADD_Alert_017NA[[1]]==0] <- NA # no alert
-RADD_Alert_017NA[RADD_Alert_017NA[[1]]==2] <- NA # low confidence
-RADD_Alert_017NA[RADD_Alert_017NA[[1]]==3] <- 1  # high confidence
-unique(values(RADD_Alert_017NA))
-
-# Date of the alerts YYdoy
-r_date  <- carregar_RADD("~/dedicado_Amostras/Data_pre_processing/RADD.zip", tipo = "Date")
-unique(values(RADD_Date_017)) #  NA, 0=noDate, 24227, 21278 ... (605 dates)
-
-RADD_Date_017NA <- RADD_Date_017
-RADD_Date_017NA[RADD_Date_017NA[[1]]== 0] <- NA
-
-# combine date and high confidence alerts
-RADD_Date_017c <- RADD_Alert_017NA*RADD_Date_017NA
-names(RADD_Date_017c)[1] <- "YearDoyHiConf"
-
-# define variable year
-RADD_Date_017c$year <- NA
-RADD_Date_017c$year[RADD_Date_017c$YearDoyHiConf >19999 & RADD_Date_017c$YearDoyHiConf <20999] <- 2020
-RADD_Date_017c$year[RADD_Date_017c$YearDoyHiConf >20999 & RADD_Date_017c$YearDoyHiConf <21999]  <- 2021
-RADD_Date_017c$year[RADD_Date_017c$YearDoyHiConf >21999 & RADD_Date_017c$YearDoyHiConf <22999]  <- 2022
-RADD_Date_017c$year[RADD_Date_017c$YearDoyHiConf >22999 & RADD_Date_017c$YearDoyHiConf <23999]  <- 2023
-RADD_Date_017c$year[RADD_Date_017c$YearDoyHiConf >23999 & RADD_Date_017c$YearDoyHiConf <24999]  <- 2024
-RADD_Date_017c$year[RADD_Date_017c$YearDoyHiConf >24999 & RADD_Date_017c$YearDoyHiConf <25999]  <- 2025
-
-# convert in vector
-RADD_017 <- stars:::st_as_sf.stars(stars::st_as_stars(RADD_Date_017c[[2]]), point = FALSE, merge = TRUE, connect8 = TRUE, na.rm = TRUE)
-RADD_017 <- st_make_valid(RADD_017)
-
-RADD_017$year <- as.integer(RADD_017$year) 
-
-# define year as atribute class
-RADD_017$yearclass <- NA
-RADD_017$yearclass[RADD_017$year ==2020] <- "2020"
-RADD_017$yearclass[RADD_017$year ==2021] <- "2021"
-RADD_017$yearclass[RADD_017$year ==2022] <- "2022"
-RADD_017$yearclass[RADD_017$year ==2023] <- "2023"
-RADD_017$yearclass[RADD_017$year ==2024] <- "2024"
-RADD_017$yearclass[RADD_017$year ==2025] <- "2025"
-
-# reproject 
-RADD_017 <- st_transform(RADD_017, st_crs(BDC_tiles_S_ALB))
-
-mapview(RADD_017, zcol = "yearclass") +
-  mapview(subtiles_017012, alpha.regions = 0, alpha = 1, color = "red", legend = FALSE)
-
-RADD_017 |>
-  st_drop_geometry() |>
-  group_by(yearclass) |>
-  summarise(frequency = n())
+# Helper for sourcing scripts safely
+safe_source <- function(script_name) {
+  src_path <- file.path(dirs$scripts, script_name)
+  if (file.exists(src_path)) source(src_path) else warning(paste("File not found:", src_path))
+}
 
 # +-----+
-# GLAD ####
-# +-----+  
+# Load Custom Functions ####
+# +-----+
+purrr::walk(c("carregar_RADD.R", "process_RADD.R",
+              "carregar_GLAD.R", "process_GLAD.R"), safe_source)
+
+# +-----+
+# Utility function for visualization ####
+# +-----+
+view_tile <- function(layer, zcol = "yearclass", subtile, color = "red") {
+  mapview(layer, zcol = zcol) +
+    mapview(subtile, alpha.regions = 0, alpha = 1, color = color, legend = FALSE)
+}
 
 # +-----+
 # 017012 ####
 # +-----+ 
 
-# Carrega a função definida em outro arquivo
-source(file.path(base_path, scripts, "carregar_GLAD.R"))
+BDC_tiles_S <- read_sf(file.path(base_path, data, "BDC_SM/BDC_SM_V2.shp")) # Small
 
-# read the GLAD detections
-GLAD_years_017  <- carregar_GLAD(file.path(base_path, pre_processing, "GLAD.zip"))
-unique(values(GLAD_years_017))
+# extract individual tiles
+BDC_tiles_S %>% filter(tile == "017012") -> tile_S_017012
 
-GLAD_years_017NA <- GLAD_years_017
-GLAD_years_017NA[GLAD_years_017NA[[1]] <= 19] <- 1 # before 2019
+# Create a subgrid for the BDC
+subtiles_017012 <- st_make_grid(tile_S_017012, n = c(10, 10))
+subtiles_017012 <- st_as_sf(subtiles_017012)
+subtiles_017012$id <- c(1:(10*10))
 
-# convert to vector
-GLAD_017 <- stars:::st_as_sf.stars(stars::st_as_stars(GLAD_years_017NA), point = FALSE, merge = TRUE, connect8 = TRUE, na.rm = TRUE)
-GLAD_017 <- st_make_valid(GLAD_017)
+# +-----+
+# RADD ####
+# +-----+
 
-names(GLAD_017)[1] <- "year"
+RADD_Alert_017 <- carregar_RADD(file.path(dirs$preproc, "RADD.zip"), type = "Alert", tile_num="000002")
+RADD_Date_017  <- carregar_RADD(file.path(dirs$preproc, "RADD.zip"), type = "Date", tile_num="000002")
 
-# create a atribute class to year
-GLAD_017$yearclass <- GLAD_017$year 
-GLAD_017$yearclass[GLAD_017$year ==1] <- "Before2020"
-GLAD_017$yearclass[GLAD_017$year ==20] <- "2020"
-GLAD_017$yearclass[GLAD_017$year ==21] <- "2021"
-GLAD_017$yearclass[GLAD_017$year ==22] <- "2022"
-GLAD_017$yearclass[GLAD_017$year ==23] <- "2023"
-GLAD_017$yearclass[GLAD_017$year ==24] <- "2024"
-GLAD_017$yearclass[GLAD_017$year ==25] <- "2025"
+RADD_017 <- process_RADD(RADD_Alert_017, RADD_Date_017)
 
-GLAD_017 <- st_transform(GLAD_017, st_crs(BDC_tiles_S_ALB))
+view_tile(RADD_017, subtile = subtiles_017012)
+
+# +-----+
+# GLAD ####
+# +-----+
+
+GLAD_years_017 <- carregar_GLAD(file.path(dirs$preproc, "GLAD.zip"), tile_num="000002")
+GLAD_017 <- process_GLAD(GLAD_years_017)
 
 mapview(GLAD_017, zcol = "yearclass") +
   mapview(subtiles_017012, alpha.regions = 0, alpha = 1, color = "black", legend = FALSE) +
-  mapview(no_forest_017012, alpha.regions = 0.5, col.regions = "green") +
   mapview(hydrography_017012, alpha.regions = 0, alpha = 1, color = "blue") +
   mapview(BDC_tiles_S_ALB, alpha.regions = 0, alpha = 1, color = "white", legend = FALSE)
-
-GLAD_017 |>
-  st_drop_geometry() |>
-  group_by(yearclass) |>
-  summarise(frequency = n())
 
 # +-----+
 # DETER ####
 # +-----+  
 
-# read the DETER vector for all ALB
-DETER <- read_sf("~/dados/Alertas/DETER/deter-amz-public-2025set22/deter-amz-deter-public.shp")
-DETER <- st_transform(DETER, st_crs(BDC_tiles_S_ALB))
-DETER$year <- as.integer(year(DETER$VIEW_DATE))
-
-DETER$yearclass <- DETER$year
-DETER$yearclass[DETER$year <=2019] <- "Before2020"
-DETER$yearclass[DETER$year ==2020] <- "2020"
-DETER$yearclass[DETER$year ==2021] <- "2021"
-DETER$yearclass[DETER$year ==2022] <- "2022"
-DETER$yearclass[DETER$year ==2023] <- "2023"
-DETER$yearclass[DETER$year ==2024] <- "2024"
-DETER$yearclass[DETER$year ==2025] <- "2025"
-
-#write_sf(DETER, "~/dados/Alertas/DETER/DETER.shp")
-DETER <- read_sf("~/dados/Alertas/DETER/DETER.shp")
-
-# +-----+
-# 017012 ####
-# +-----+ 
-
+DETER <- read_sf(file.path(dirs$data, "processed_data/DETER/DETER.shp"))
 DETER_017 <- st_crop(DETER, st_bbox(subtiles_017012))
 
-mapview(DETER_017, zcol = "yearclass") +
-  mapview(subtiles_017012, alpha.regions = 0, alpha = 1, color = "red", legend = FALSE) 
+view_tile(DETER_017, subtile = subtiles_017012)
 
-DETER_017 |>
-  st_drop_geometry() |>
-  group_by(CLASSNAME) |>
-  summarise(frequency = n())
+DETER_017 |> 
+  st_drop_geometry() |> 
+  count(CLASSNAME, name = "frequency")
 
-DETER_017 |>
-  st_drop_geometry() |>
-  group_by(yearclass) |>
-  summarise(frequency = n())
+DETER_017 |> 
+  st_drop_geometry() |> 
+  count(yearclass, name = "frequency")
 
 # +-----+
 # PRODES ####
 # +-----+
 
-PRODES <- read_sf("~/dados/Alertas/prodes/yearly_deforestation.shp")
-PRODES <- st_transform(PRODES, st_crs(BDC_tiles_S_ALB))
-
-PRODES$yearclass <- PRODES$year
-PRODES$yearclass[PRODES$year <=2019] <- "Before2020"
-PRODES$yearclass[PRODES$year ==2020] <- "2020"
-PRODES$yearclass[PRODES$year ==2021] <- "2021"
-PRODES$yearclass[PRODES$year ==2022] <- "2022"
-PRODES$yearclass[PRODES$year ==2023] <- "2023"
-PRODES$yearclass[PRODES$year ==2024] <- "2024"
-PRODES$yearclass[PRODES$year ==2025] <- "2025"
-
-write_sf(PRODES, "~/dados/Alertas/prodes/PRODES.shp")
-#PRODES <- read_sf("~/dados/Alertas/prodes/PRODES.shp")
-
-# +-----+
-# 017012 ####
-# +-----+ 
-
-# crop to the tile
+# PRODES <- load_PRODES(file.path(dirs$data, "PRODES/yearly_deforestation.shp"))
+PRODES <- read_sf(file.path(dirs$data, "PRODES/PRODES.shp"))
 PRODES_017 <- st_crop(PRODES, st_bbox(subtiles_017012))
 
-mapview(PRODES_017, zcol = "yearclass") +
-  mapview(subtiles_017012, alpha.regions = 0, alpha = 1, color = "red", legend = FALSE)
+view_tile(PRODES_017, subtile = subtiles_017012)
 
-PRODES_017 |>
-  st_drop_geometry() |>
-  group_by(sub_class) |>
-  summarise(frequency = n())
+PRODES_017 |> 
+  st_drop_geometry() |> 
+  count(sub_class, name = "frequency")
 
-PRODES_017 |>
-  st_drop_geometry() |>
-  group_by(yearclass) |>
-  summarise(frequency = n())
+PRODES_017 |> 
+  st_drop_geometry() |> 
+  count(yearclass, name = "frequency")
 
 
 # +----------+
@@ -274,7 +175,7 @@ mapview(DETER_017anterior, alpha.regions = 0.5, col.regions = "pink") +
   mapview(GLAD_017_20_24, alpha.regions = 0.5, col.regions = "orange") +
   mapview(RADD_017_20_24, alpha.regions = 0.5, col.regions = "red") +
   mapview(subtiles_017012, alpha.regions = 0, color = "white", legend = FALSE) +
-  mapview(no_forest_017012, alpha.regions = 0.5, col.regions = "green") +
+  # mapview(no_forest_017012, alpha.regions = 0.5, col.regions = "green") +
   mapview(hydrography_017012, alpha.regions = 0.5, col.regions = "blue")
 
 # +----------+
@@ -306,7 +207,7 @@ xINPEdif <- st_as_sf(xINPEdif)
 xINPEdif$system <- c("GLADx", "RADDx") #"xGLAD", "xRADD", 
 
 mapview(xINPEdif) +
-  mapview(PRODESxDETER)
+  mapview(PRODESxDETER_merged)
 
 # +----------+
 # Area ####
