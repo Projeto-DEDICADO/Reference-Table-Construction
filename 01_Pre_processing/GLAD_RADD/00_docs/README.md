@@ -122,8 +122,7 @@ Esses arquivos são utilizados nas etapas subsequentes de análise espacial e co
 
 A estrutura de diretórios utilizada no pré-processamento foi organizada da seguinte forma:
 
-dedicado_Amostras/
-
+dedicado_Amostras/  
 └── 01_Pre_processing/  
 └── GLAD_RADD/  
 ├── final_data/  
