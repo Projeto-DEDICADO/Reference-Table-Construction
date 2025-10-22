@@ -1,0 +1,8 @@
+# CRS Overview
+Name: Albers Equal Area / BDC
+Type: Projected Coordinate Reference System (CRS)
+Datum: Based on GRS80 ellipsoid
+Projection Method: Albers Equal Area (EPSG:9822)
+Area of Use: Brazil (BDC Project)
+Unit: Meter (m)
+EPSG Code: 200000  [Custom definition used by project]
