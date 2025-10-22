@@ -124,32 +124,19 @@ A estrutura de diretórios utilizada no pré-processamento foi organizada da seg
 
 dedicado_Amostras/
 
-└── 01_Pre_processing/
-
-└── GLAD_RADD/
-
-├── final_data/
-
-│ ├── RADD.zip
-
-│ └── GLAD.zip
-
-├── RADD_processed/
-
-│ ├── tile_000002.shp
-
-│ ├── tile_000003.shp
-
-│ └── ...
-
-└── GLAD_processed/
-
-├── tile_000002.shp
-
-├── tile_000003.shp
-
-└── ...
-
+└── 01_Pre_processing/  
+└── GLAD_RADD/  
+├── final_data/  
+│ ├── RADD.zip  
+│ └── GLAD.zip  
+├── RADD_processed/  
+│ ├── tile_000002.shp  
+│ ├── tile_000003.shp  
+│ └── ...  
+└── GLAD_processed/  
+├── tile_000002.shp  
+├── tile_000003.shp  
+└── ...  
 
 ---
 
