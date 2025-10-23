@@ -2,10 +2,9 @@
 
 ## 1. Introdução
 
-Este documento descreve o processo de pré-processamento dos dados provenientes dos sistemas **GLAD** e **RADD**, utilizados no projeto [nome_do_projeto]. O objetivo dessa etapa é preparar e padronizar os dados de alertas de desmatamento, convertendo os arquivos raster originais em arquivos vetoriais (.shp) organizados por *tile* e por ano.
+Este documento descreve o processo de pré-processamento dos dados provenientes dos sistemas **GLAD** e **RADD**, utilizados no projeto. O objetivo dessa etapa é preparar e padronizar os dados de alertas de desmatamento, convertendo os arquivos raster originais em arquivos vetoriais (.shp) organizados por *tile* e por ano.
 
-Os dados brutos foram previamente baixados conforme o procedimento detalhado no **notebook Python** disponível em:  
-**[link_do_nb]**
+Os dados brutos foram previamente baixados conforme o procedimento detalhado no **notebook Python** disponível em `01_raw`.
 
 ---
 
