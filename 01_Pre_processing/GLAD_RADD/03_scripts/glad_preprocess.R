@@ -1,4 +1,6 @@
-# setwd('dedicado_Amostras/01_Pre_processing/GLAD_RADD')
+# setwd('/home/jovyan/dedicado_Amostras/01_Pre_processing/GLAD_RADD')
+
+library(sf)
 
 carregar_GLAD <- function(caminho_zip_externo, tile_num = NULL, crs) {
   # Create temporary folder

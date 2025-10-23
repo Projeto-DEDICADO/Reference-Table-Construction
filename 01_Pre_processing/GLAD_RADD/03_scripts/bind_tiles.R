@@ -1,3 +1,5 @@
+# setwd('/home/jovyan/dedicado_Amostras/01_Pre_processing/GLAD_RADD')
+
 library(sf)
 
 # GLAD ----

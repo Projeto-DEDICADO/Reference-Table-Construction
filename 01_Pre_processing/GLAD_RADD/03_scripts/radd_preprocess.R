@@ -1,4 +1,6 @@
-# setwd('dedicado_Amostras/01_Pre_processing/GLAD_RADD')
+# setwd('/home/jovyan/dedicado_Amostras/01_Pre_processing/GLAD_RADD')
+
+library(sf)
 
 carregar_RADD <- function(caminho_zip_externo, type = c("Alert", "Date"), tile_num = NULL, crs) {
   # Validate type
