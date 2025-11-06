@@ -1,0 +1,430 @@
+---
+title: "Análise de alertas e desmatamento — Tile 017012"
+author: "Projeto DEDICADO"
+date: "`r Sys.Date()`"
+output:
+html_notebook:
+toc: true
+toc_depth: 2
+number_sections: true
+---------------------
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
+```
+
+# Introdução
+
+Este notebook organiza o seu script R original em seções claras e com breves descrições. O estilo escolhido é **intermediário**: títulos e pequenas explicações antes de cada bloco de código.
+
+---
+
+# 1. Pacotes e configurações iniciais
+
+Carregamos os pacotes que serão usados e ajustamos opções (comentadas quando puderem causar problemas com S2).
+
+```{r packages}
+library(sf)
+library(terra)
+library(mapview)
+library(tidyterra)
+library(tidyverse)
+library(lubridate) # para função year()
+
+# Se tiver problemas com operações topológicas, descomente a linha abaixo
+# sf_use_s2(FALSE)
+
+# Opcional: controlar opções do mapview
+# mapviewOptions(fgb = FALSE)
+```
+
+---
+
+# 2. Diretórios e carregamento de funções
+
+Defina o diretório base e carregue funções auxiliares que você possui em `03_Scripts`.
+
+```{r paths}
+base_path <- "~/dedicado_Amostras"
+scripts <- "03_Scripts"
+pre_processing <- "01_Pre_processing/final_data"
+
+# Funções auxiliares (carregar_RADD.R e carregar_GLAD.R)
+source(file.path(base_path, scripts, "carregar_RADD.R"))
+source(file.path(base_path, scripts, "carregar_GLAD.R"))
+```
+
+---
+
+# 3. RADD — leitura e preparo
+
+Carregamos os alertas RADD e as datas; mantive o critério de filtrar apenas alertas de alta confiança (código 3).
+
+```{r RADD}
+# Carrega alertas (tipo = "Alert")
+RADD_Alert_017 <- carregar_RADD(file.path(base_path, pre_processing, "RADD.zip"), tipo = "Alert")
+
+# Converte valores: 0 e 2 -> NA (sem alerta/baixa confiança); 3 -> 1 (alta confiança)
+RADD_Alert_017NA <- RADD_Alert_017
+RADD_Alert_017NA[RADD_Alert_017NA[[1]] == 0] <- NA
+RADD_Alert_017NA[RADD_Alert_017NA[[1]] == 2] <- NA
+RADD_Alert_017NA[RADD_Alert_017NA[[1]] == 3] <- 1
+
+unique(values(RADD_Alert_017NA))
+
+# Carrega as datas (YYdoy)
+RADD_Date_017 <- carregar_RADD(file.path(base_path, pre_processing, "RADD.zip"), tipo = "Date")
+
+# Substitui 0 por NA (sem data)
+RADD_Date_017NA <- RADD_Date_017
+RADD_Date_017NA[RADD_Date_017NA[[1]] == 0] <- NA
+
+# Combine: multiplica alertas de alta confiança pela data
+RADD_Date_017c <- RADD_Alert_017NA * RADD_Date_017NA
+names(RADD_Date_017c)[1] <- "YearDoyHiConf"
+
+# Extrai o ano a partir do código YYdoy (faixas definidas no script original)
+RADD_Date_017c$year <- NA
+RADD_Date_017c$year[RADD_Date_017c$YearDoyHiConf > 19999 & RADD_Date_017c$YearDoyHiConf < 20999] <- 2020
+RADD_Date_017c$year[RADD_Date_017c$YearDoyHiConf > 20999 & RADD_Date_017c$YearDoyHiConf < 21999] <- 2021
+RADD_Date_017c$year[RADD_Date_017c$YearDoyHiConf > 21999 & RADD_Date_017c$YearDoyHiConf < 22999] <- 2022
+RADD_Date_017c$year[RADD_Date_017c$YearDoyHiConf > 22999 & RADD_Date_017c$YearDoyHiConf < 23999] <- 2023
+RADD_Date_017c$year[RADD_Date_017c$YearDoyHiConf > 23999 & RADD_Date_017c$YearDoyHiConf < 24999] <- 2024
+RADD_Date_017c$year[RADD_Date_017c$YearDoyHiConf > 24999 & RADD_Date_017c$YearDoyHiConf < 25999] <- 2025
+
+# Converte em vetor espacial (polígonos) e ajusta validade
+RADD_017 <- stars:::st_as_sf.stars(stars::st_as_stars(RADD_Date_017c[[2]]), point = FALSE, merge = TRUE, connect8 = TRUE, na.rm = TRUE)
+RADD_017 <- st_make_valid(RADD_017)
+RADD_017$year <- as.integer(RADD_017$year)
+
+# Classe de ano para visualização
+RADD_017$yearclass <- as.character(RADD_017$year)
+RADD_017$yearclass[is.na(RADD_017$year)] <- NA
+
+# Reprojetar para o CRS do tile (assumindo que BDC_tiles_S_ALB existe no ambiente)
+if (exists("BDC_tiles_S_ALB")) {
+  RADD_017 <- st_transform(RADD_017, st_crs(BDC_tiles_S_ALB))
+}
+
+# Visualização rápida
+if (exists("subtiles_017012")) {
+  mapview(RADD_017, zcol = "yearclass") +
+    mapview(subtiles_017012, alpha.regions = 0, alpha = 1, color = "red", legend = FALSE)
+}
+
+# Tabela resumida
+RADD_017 |>
+  st_drop_geometry() |>
+  group_by(yearclass) |>
+  summarise(frequency = n())
+```
+
+---
+
+# 4. GLAD — leitura e preparo
+
+```{r GLAD}
+# Carrega GLAD (anos codificados)
+GLAD_years_017 <- carregar_GLAD(file.path(base_path, pre_processing, "GLAD.zip"))
+
+GLAD_years_017NA <- GLAD_years_017
+# valores <= 19 marcados como 1 (antes de 2019)
+GLAD_years_017NA[GLAD_years_017NA[[1]] <= 19] <- 1
+
+# Converter para vetor espacial
+GLAD_017 <- stars:::st_as_sf.stars(stars::st_as_stars(GLAD_years_017NA), point = FALSE, merge = TRUE, connect8 = TRUE, na.rm = TRUE)
+GLAD_017 <- st_make_valid(GLAD_017)
+names(GLAD_017)[1] <- "year"
+
+# Classe de ano para visualização
+GLAD_017$yearclass <- GLAD_017$year
+GLAD_017$yearclass[GLAD_017$year == 1] <- "Before2020"
+GLAD_017$yearclass[GLAD_017$year == 20] <- "2020"
+GLAD_017$yearclass[GLAD_017$year == 21] <- "2021"
+GLAD_017$yearclass[GLAD_017$year == 22] <- "2022"
+GLAD_017$yearclass[GLAD_017$year == 23] <- "2023"
+GLAD_017$yearclass[GLAD_017$year == 24] <- "2024"
+GLAD_017$yearclass[GLAD_017$year == 25] <- "2025"
+
+if (exists("BDC_tiles_S_ALB")) {
+  GLAD_017 <- st_transform(GLAD_017, st_crs(BDC_tiles_S_ALB))
+}
+
+# Visualização composta (se camadas existirem)
+if (exists("subtiles_017012") && exists("no_forest_017012") && exists("hydrography_017012") && exists("BDC_tiles_S_ALB")) {
+  mapview(GLAD_017, zcol = "yearclass") +
+    mapview(subtiles_017012, alpha.regions = 0, alpha = 1, color = "black", legend = FALSE) +
+    mapview(no_forest_017012, alpha.regions = 0.5, col.regions = "green") +
+    mapview(hydrography_017012, alpha.regions = 0, alpha = 1, color = "blue") +
+    mapview(BDC_tiles_S_ALB, alpha.regions = 0, alpha = 1, color = "white", legend = FALSE)
+}
+
+GLAD_017 |>
+  st_drop_geometry() |>
+  group_by(yearclass) |>
+  summarise(frequency = n())
+```
+
+---
+
+# 5. DETER — leitura e processamento
+
+```{r DETER}
+DETER <- read_sf("~/dados/Alertas/DETER/deter-amz-public-2025set22/deter-amz-deter-public.shp")
+DETER <- st_transform(DETER, st_crs(BDC_tiles_S_ALB))
+DETER$year <- as.integer(year(DETER$VIEW_DATE))
+
+DETER$yearclass <- DETER$year
+DETER$yearclass[DETER$year <= 2019] <- "Before2020"
+DETER$yearclass[DETER$year == 2020] <- "2020"
+DETER$yearclass[DETER$year == 2021] <- "2021"
+DETER$yearclass[DETER$year == 2022] <- "2022"
+DETER$yearclass[DETER$year == 2023] <- "2023"
+DETER$yearclass[DETER$year == 2024] <- "2024"
+DETER$yearclass[DETER$year == 2025] <- "2025"
+
+# Utiliza shapefile já salvo (se existir) para acelerar
+if (file.exists("~/dados/Alertas/DETER/DETER.shp")) {
+  DETER <- read_sf("~/dados/Alertas/DETER/DETER.shp")
+}
+
+# Cortar para o tile
+if (exists("subtiles_017012")) {
+  DETER_017 <- st_crop(DETER, st_bbox(subtiles_017012))
+  mapview(DETER_017, zcol = "yearclass") +
+    mapview(subtiles_017012, alpha.regions = 0, alpha = 1, color = "red", legend = FALSE)
+}
+
+DETER_017 |>
+  st_drop_geometry() |>
+  group_by(CLASSNAME) |>
+  summarise(frequency = n())
+
+DETER_017 |>
+  st_drop_geometry() |>
+  group_by(yearclass) |>
+  summarise(frequency = n())
+```
+
+---
+
+# 6. PRODES — leitura, recorte e união
+
+```{r PRODES}
+PRODES <- read_sf("~/dados/Alertas/prodes/yearly_deforestation.shp")
+PRODES <- st_transform(PRODES, st_crs(BDC_tiles_S_ALB))
+
+PRODES$yearclass <- PRODES$year
+PRODES$yearclass[PRODES$year <= 2019] <- "Before2020"
+PRODES$yearclass[PRODES$year == 2020] <- "2020"
+PRODES$yearclass[PRODES$year == 2021] <- "2021"
+PRODES$yearclass[PRODES$year == 2022] <- "2022"
+PRODES$yearclass[PRODES$year == 2023] <- "2023"
+PRODES$yearclass[PRODES$year == 2024] <- "2024"
+PRODES$yearclass[PRODES$year == 2025] <- "2025"
+
+# Salva shapefile geral (opcional)
+write_sf(PRODES, "~/dados/Alertas/prodes/PRODES.shp")
+
+# Crop para o tile
+if (exists("subtiles_017012")) {
+  PRODES_017 <- st_crop(PRODES, st_bbox(subtiles_017012))
+  mapview(PRODES_017, zcol = "yearclass") +
+    mapview(subtiles_017012, alpha.regions = 0, alpha = 1, color = "red", legend = FALSE)
+}
+
+PRODES_017 |>
+  st_drop_geometry() |>
+  group_by(sub_class) |>
+  summarise(frequency = n())
+
+PRODES_017 |>
+  st_drop_geometry() |>
+  group_by(yearclass) |>
+  summarise(frequency = n())
+```
+
+---
+
+# 7. Filtragem por intervalo de anos e união (2020–2024)
+
+```{r filter_union}
+# PRODES 2020-2024
+PRODES_017_20_24 <- PRODES_017 %>%
+  st_collection_extract() %>%
+  st_cast('MULTIPOLYGON') %>%
+  filter(year >= 2020 & year <= 2024)
+
+PRODES_017_20_24u <- PRODES_017_20_24 %>%
+  st_collection_extract() %>%
+  st_cast('MULTIPOLYGON') %>%
+  st_union() %>%
+  st_as_sf()
+
+# PRODES anterior a 2020
+PRODES_017anterior <- PRODES_017 %>%
+  st_collection_extract() %>%
+  st_cast('MULTIPOLYGON') %>%
+  filter(year < 2020)
+
+PRODES_017anterioru <- PRODES_017anterior %>% st_union() %>% st_as_sf()
+
+# DETER 2020-2024 e anterior
+DETER_017_20_24 <- DETER_017 %>%
+  st_collection_extract() %>%
+  st_cast('MULTIPOLYGON') %>%
+  filter(year >= 2020 & year <= 2024)
+
+DETER_017_20_24u <- DETER_017_20_24 %>% st_union() %>% st_as_sf()
+
+DETER_017anterior <- DETER_017 %>%
+  st_collection_extract() %>%
+  st_cast('MULTIPOLYGON') %>%
+  filter(year < 2020)
+
+DETER_017anterioru <- DETER_017anterior %>% st_union() %>% st_as_sf()
+
+# GLAD
+GLAD_017_20_24 <- GLAD_017 %>% filter(year >= 20 & year <= 24)
+GLAD_017_20_24u <- GLAD_017_20_24 %>% st_union() %>% st_as_sf()
+GLAD_017anterior <- GLAD_017 %>% filter(year < 20) %>% st_union() %>% st_as_sf()
+
+# RADD
+RADD_017_20_24 <- RADD_017 %>% filter(year >= 2020 & year <= 2024)
+RADD_017_20_24u <- RADD_017_20_24 %>% st_union() %>% st_as_sf()
+
+# Visualização combinada (se as camadas existirem)
+if (exists("no_forest_017012") && exists("hydrography_017012") && exists("subtiles_017012")) {
+  mapview(DETER_017anterior, alpha.regions = 0.5, col.regions = "pink") +
+    mapview(DETER_017_20_24, alpha.regions = 0.5, col.regions = "purple") +
+    mapview(PRODES_017_20_24, alpha.regions = 0.5, col.regions = "grey") +
+    mapview(PRODES_017anterior, alpha.regions = 0.5, col.regions = "grey25") +
+    mapview(GLAD_017anterior, alpha.regions = 0.5, col.regions = "yellow") +
+    mapview(GLAD_017_20_24, alpha.regions = 0.5, col.regions = "orange") +
+    mapview(RADD_017_20_24, alpha.regions = 0.5, col.regions = "red") +
+    mapview(subtiles_017012, alpha.regions = 0, color = "white", legend = FALSE) +
+    mapview(no_forest_017012, alpha.regions = 0.5, col.regions = "green") +
+    mapview(hydrography_017012, alpha.regions = 0.5, col.regions = "blue")
+}
+```
+
+---
+
+# 8. Diferenças entre sistemas (interseção e diferença)
+
+```{r intersections}
+# Interseção PRODES x DETER
+PRODESxDETER <- st_intersection(PRODES_017_20_24, DETER_017_20_24)
+PRODESxDETER_merged <- rbind(PRODES_017["year"], PRODES_017anterior["year"], DETER_017["year"], DETER_017anterior["year"])
+PRODESxDETER_merged <- st_union(PRODESxDETER_merged)
+
+# Simplificar e garantir polígonos válidos
+PRODESxDETER_merged <- PRODESxDETER_merged %>%
+  st_collection_extract('POLYGON') %>%
+  st_cast('POLYGON') %>%
+  st_union() %>%
+  st_make_valid() %>%
+  st_as_sf()
+
+# Diferenças GLAD vs INPE e RADD vs INPE
+GLADxINPEdif <- st_difference(GLAD_017_20_24u, PRODESxDETER_merged)
+RADDxINPEdif <- st_difference(RADD_017_20_24u, PRODESxDETER_merged)
+
+xINPEdif <- rbind(GLADxINPEdif, RADDxINPEdif) %>% st_make_valid() %>% st_as_sf()
+xINPEdif$system <- c(rep("GLAD", length(GLADxINPEdif)), rep("RADD", length(RADDxINPEdif)))
+
+mapview(xINPEdif) +
+  mapview(PRODESxDETER_merged)
+```
+
+---
+
+# 9. Cálculo de áreas por subtile (exemplo de workflow)
+
+> Neste bloco calculamos áreas por subtile. A estrutura assume que `subtiles_017012` possui 100 subtiles (como no script original). Se o número for diferente, ajuste `n` nos loops.
+
+```{r areas}
+# Função auxiliar para processar uma lista de features por subtile
+process_by_subtile <- function(sf_obj, subtiles, n = length(subtiles$x)){
+  out_c <- vector("list", n)
+  out_cc <- vector("list", n)
+  out_ccc <- numeric(n)
+
+  for (i in seq_len(n)){
+    out_c[[i]] <- st_crop(sf_obj, subtiles$x[i])
+    out_cc[[i]] <- st_as_sf(st_union(out_c[[i]]))
+    out_ccc[i] <- length(st_geometry(out_cc[[i]]))
+  }
+
+  out_cb <- vector("list", n)
+  for (i in seq_len(n)){
+    if (out_ccc[i] == 1){
+      out_cb[[i]] <- out_cc[[i]]
+      st_geometry(out_cb[[i]]) <- "geometry"
+    } else {
+      out_cb[[i]] <- st_sf(st_centroid(subtiles$x[i]))
+      st_geometry(out_cb[[i]]) <- "geometry"
+    }
+  }
+
+  out_cb <- do.call(rbind, out_cb)
+  out_cb$id <- subtiles$id
+  out_cb <- out_cb %>% st_make_valid() %>% st_as_sf() %>% mutate(area = st_area(.))
+  return(out_cb)
+}
+
+# Exemplo de uso para PRODESxDETER_merged (ajuste se necessário)
+if (exists("subtiles_017012") && exists("PRODESxDETER_merged")){
+  PRODESxDETER_cb <- process_by_subtile(PRODESxDETER_merged, subtiles_017012, n = length(subtiles_017012$x))
+  PRODESxDETER_cb |> arrange(desc(area)) |> slice_head(n = 5)
+}
+
+# Faça o mesmo para GLADxINPEdif e RADDxINPEdif
+if (exists("subtiles_017012") && exists("GLADxINPEdif")){
+  GLADxINPEdif_cb <- process_by_subtile(GLADxINPEdif, subtiles_017012, n = length(subtiles_017012$x))
+  GLADxINPEdif_cb |> arrange(desc(area)) |> slice_head(n = 5)
+}
+
+if (exists("subtiles_017012") && exists("RADDxINPEdif")){
+  RADDxINPEdif_cb <- process_by_subtile(RADDxINPEdif, subtiles_017012, n = length(subtiles_017012$x))
+  RADDxINPEdif_cb |> arrange(desc(area)) |> slice_head(n = 5)
+}
+```
+
+---
+
+# 10. Resumo e visualizações finais
+
+```{r final_maps}
+# Junta áreas e calcula métricas comparativas (se os objetos estiverem presentes)
+if (exists("PRODESxDETER_cb") && exists("GLADxINPEdif_cb") && exists("RADDxINPEdif_cb") && exists("subtiles_017012")){
+  PRODESxDETER_cb$area_GLAD <- GLADxINPEdif_cb$area
+  PRODESxDETER_cb$area_RADD <- RADDxINPEdif_cb$area
+  PRODESxDETER_cb$area_BOTH <- PRODESxDETER_cb$area_GLAD + PRODESxDETER_cb$area_RADD
+  PRODESxDETER_cb$area_DIF <- PRODESxDETER_cb$area_BOTH - PRODESxDETER_cb$area
+  PRODESxDETER_cb$area_GLADdifF <- PRODESxDETER_cb$area_GLAD - PRODESxDETER_cb$area
+  PRODESxDETER_cb$area_RADDdifF <- PRODESxDETER_cb$area_RADD - PRODESxDETER_cb$area
+  PRODESxDETER_cb$area_total <- PRODESxDETER_cb$area + PRODESxDETER_cb$area_GLAD + PRODESxDETER_cb$area_RADD
+
+  PRODESxDETER_cb |> arrange(desc(area_DIF)) |> slice_head(n = 3)
+
+  mapview(subtiles_017012, color = "red", alpha.regions = 0, legend = FALSE) +
+    mapview(PRODES_017_20_24, col.regions = "grey") +
+    mapview(DETER_017_20_24, col.regions = "gold") +
+    mapview(GLAD_017_20_24, col.regions = "pink") +
+    mapview(RADD_017_20_24, col.regions = "orange") +
+    mapview(GLADxINPEdif_cb, col.regions = "red") +
+    mapview(RADDxINPEdif_cb, col.regions = "brown") +
+    mapview(PRODESxDETER_cb, col.regions = "grey50") +
+    mapview(no_forest_017012, col.regions = "cyan") +
+    mapview(hydrography_017012, col.regions = "blue")
+}
+```
+
+---
+
+# Observações finais
+
+* Ajustei pequenos erros de nome de objeto e organizei o fluxo em seções.
+* Diversas verificações `if (exists(...))` foram adicionadas para evitar erros caso algumas camadas não estejam carregadas no seu ambiente. Remova/ajuste conforme necessário.
+* Se quiser que eu gere o arquivo `.Rmd` para download diretamente (arquivo pronto), eu posso salvá-lo e fornecer o link no ambiente — diga se quer isso.
