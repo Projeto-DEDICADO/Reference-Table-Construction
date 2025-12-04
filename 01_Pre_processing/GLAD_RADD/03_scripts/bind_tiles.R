@@ -17,7 +17,7 @@ glad_binded <- do.call(rbind, list_glad_sf)
 dir.create("05_outputs/GLAD", showWarnings = FALSE)
 
 # Save the merged GLAD shapefile
-st_write(glad_binded, "05_outputs/GLAD/GLAD_final.shp", delete_layer = TRUE)
+st_write(glad_binded, "05_outputs/GLAD/final_GLAD.shp", delete_layer = TRUE)
 
 # Zip the GLAD folder into GLAD.zip
 zip(zipfile = "05_outputs/GLAD.zip", files = list.files("05_outputs/GLAD", full.names = TRUE))
@@ -37,7 +37,11 @@ radd_binded <- do.call(rbind, list_radd_sf)
 dir.create("05_outputs/RADD", showWarnings = FALSE)
 
 # Save the merged RADD shapefile
-st_write(radd_binded, "05_outputs/RADD/RADD_final.shp", delete_layer = TRUE)
+st_write(radd_binded, "05_outputs/RADD/final_RADD.shp", delete_layer = TRUE)
 
 # Zip the RADD folder into RADD.zip
 zip(zipfile = "05_outputs/RADD.zip", files = list.files("05_outputs/RADD", full.names = TRUE))
+
+bbox_GLAD <- st_as_sfc(st_bbox(glad_binded))
+bbox_RADD <- st_as_sfc(st_bbox(radd_binded))
+mapview(bbox_GLAD) + mapview(bbox_RADD)
