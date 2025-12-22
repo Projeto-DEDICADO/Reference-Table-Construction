@@ -1,8 +1,7 @@
 # 🛰️ Sistema DEDICADO
 
 **Detecção de Distúrbios Florestais Com Algoritmos Desenvolvidos para Séries Temporais de Imagens de Observação da Terra**
-
-![DEDICADO Workflow](Images/fluxogram_dedicado.png)
+<img width="719" height="618" alt="image" src="https://github.com/user-attachments/assets/4160cbc8-0a22-4de7-8888-080534b05270" />
 
 ## 💡 Visão Geral e Objetivo
 
